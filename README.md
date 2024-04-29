@@ -1,0 +1,1 @@
+Use the backup files from [Trakt VIP](https://trakt.tv/vip/) settings to sync to [Letterboxd](https://letterboxd.com/import/).
