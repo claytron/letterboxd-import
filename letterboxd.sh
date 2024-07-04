@@ -95,12 +95,12 @@ function letterboxd_watchlist() {
     .[]
     | select(.type == "movie")
     # Create our CSV output
-    | .movie.ids.imdb as $imdbID | .movie.title as $Title | .movie.year as $Year | .notes as $Review
-    | [$imdbID, $Title, $Year, $Review]
+    | .movie.ids.imdb as $imdbID | .movie.title as $Title | .movie.year as $Year | .notes as $Review | .listed_at as $ListedAt
+    | [$imdbID, $Title, $Year, $Review, $ListedAt]
     | @csv
 EOF
     # Create the CSV header
-    echo "imdbID,Title,Year,Review" > letterboxd_watchlist.csv
+    echo "imdbID,Title,Year,Review,ListedAt" > letterboxd_watchlist.csv
 
     # Generate the CSV
     jq -r "$letterboxd_query" "${base_path}/lists/watchlist.json" >> letterboxd_watchlist.csv
