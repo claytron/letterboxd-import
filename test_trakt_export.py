@@ -1,0 +1,44 @@
+import unittest
+from datetime import timedelta, timezone
+
+from trakt_export import watched_rows, watchlist_rows
+
+
+class RowTests(unittest.TestCase):
+    def movie(self, trakt=1, imdb="tt1"):
+        return {"title": "Hot Frosty", "year": 2024, "ids": {"trakt": trakt, "imdb": imdb}}
+
+    def test_watched_joins_rating_and_review_on_latest_watch_only(self):
+        history = [  # Trakt returns newest first
+            {"watched_at": "2025-01-02T20:00:00.000Z", "movie": self.movie()},
+            {"watched_at": "2024-12-20T20:00:00.000Z", "movie": self.movie()},
+        ]
+        ratings = [{"rating": 7, "movie": self.movie()}]
+        comments = [
+            {"comment": {"comment": "old", "created_at": "2024-12-21T00:00:00.000Z"}, "movie": self.movie()},
+            {"comment": {"comment": "new", "created_at": "2025-01-03T00:00:00.000Z"}, "movie": self.movie()},
+        ]
+        rows = watched_rows(history, ratings, comments, tz=timezone.utc)
+        self.assertEqual(rows, [
+            ["tt1", "Hot Frosty", 2024, "2025-01-02", 7, "new"],
+            ["tt1", "Hot Frosty", 2024, "2024-12-20", 7, ""],
+        ])
+
+    def test_watched_date_is_local(self):
+        history = [{"watched_at": "2025-01-02T03:00:00.000Z", "movie": self.movie()}]
+        est = timezone(timedelta(hours=-5))
+        self.assertEqual(watched_rows(history, [], [], tz=est)[0][3], "2025-01-01")
+
+    def test_missing_imdb_and_rating(self):
+        history = [{"watched_at": "2025-01-02T20:00:00.000Z", "movie": self.movie(imdb=None)}]
+        self.assertEqual(watched_rows(history, [], [], tz=timezone.utc),
+                         [["", "Hot Frosty", 2024, "2025-01-02", "", ""]])
+
+    def test_watchlist_rows(self):
+        items = [{"listed_at": "2025-03-01T10:00:00.000Z", "notes": None, "movie": self.movie()}]
+        self.assertEqual(watchlist_rows(items),
+                         [["tt1", "Hot Frosty", 2024, "", "2025-03-01T10:00:00.000Z"]])
+
+
+if __name__ == "__main__":
+    unittest.main()
