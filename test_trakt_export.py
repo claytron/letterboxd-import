@@ -1,9 +1,13 @@
+import contextlib
+import io
+import json
 import os
 import tempfile
 import unittest
+import urllib.parse
 from datetime import timedelta, timezone
 
-from trakt_export import is_new, load_state, resolve_cutoff, save_state, watched_rows, watchlist_rows
+from trakt_export import api_get, is_new, load_state, resolve_cutoff, save_state, watched_rows, watchlist_rows
 
 
 class RowTests(unittest.TestCase):
@@ -64,6 +68,19 @@ class CutoffTests(unittest.TestCase):
             self.assertEqual(load_state(p), {})
             save_state(p, {"watched": "x"})
             self.assertEqual(load_state(p), {"watched": "x"})
+
+
+class ApiTests(unittest.TestCase):
+    def test_api_get_paginates(self):
+        pages = {1: [{"a": 1}], 2: [{"a": 2}]}
+
+        def opener(req):
+            page = int(urllib.parse.parse_qs(urllib.parse.urlparse(req.full_url).query)["page"][0])
+            resp = io.BytesIO(json.dumps(pages[page]).encode())
+            resp.headers = {"X-Pagination-Page-Count": "2"}
+            return contextlib.nullcontext(resp)
+        os.environ.setdefault("TRAKT_CLIENT_ID", "id")
+        self.assertEqual(api_get("/sync/history/movies", "tok", opener=opener), [{"a": 1}, {"a": 2}])
 
 
 if __name__ == "__main__":
