@@ -1,12 +1,48 @@
-Use the backup files from [Trakt VIP](https://trakt.tv/vip/) settings to sync to [Letterboxd](https://letterboxd.com/import/).
+Sync movies from [Trakt](https://trakt.tv/) to [Letterboxd](https://letterboxd.com/import/) using the Trakt API.
 
+## Setup
+
+1. Create an API app at <https://trakt.tv/oauth/applications> with redirect URI `urn:ietf:wg:oauth:2.0:oob`.
+2. Export its credentials:
+
+   ```sh
+   export TRAKT_CLIENT_ID=...
+   export TRAKT_CLIENT_SECRET=...
+   ```
+
+The first run prints a login URL; approve it in the browser and paste the code back.
+The token is saved in `.trakt_token.json` and refreshed automatically.
+
+## Usage
+
+The first run needs a start date (inclusive):
+
+```sh
+./trakt_export.py --since 2024-12-08      # watched -> letterboxd_import.csv
+./trakt_export.py --since 2024-04-04 -w   # watchlist -> letterboxd_watchlist.csv
+```
+
+Because `--since` is inclusive, the first run repeats the last item from the previous import; delete that row.
+
+Later runs pick up where the last one stopped (saved in `.trakt_state.json`):
+
+```sh
+./trakt_export.py
+./trakt_export.py -w
+```
+
+Each watch is its own row, so rewatches become separate diary entries.
+Import the CSV at <https://letterboxd.com/import/>.
+
+## Old backup files
+
+`letterboxd.sh` converts the old Trakt VIP backup files.
 Use the help to see what options are available.
 
 ```sh
-$ ./letterboxd.sh -h
+./letterboxd.sh -h
 ```
 
 ## TODO
 
 - Support multiple comments for the same movie?
-- Separate entry for each watch?

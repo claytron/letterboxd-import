@@ -1,4 +1,5 @@
 import contextlib
+import csv
 import io
 import json
 import os
@@ -7,7 +8,7 @@ import unittest
 import urllib.parse
 from datetime import timedelta, timezone
 
-from trakt_export import api_get, is_new, load_state, resolve_cutoff, save_state, watched_rows, watchlist_rows
+from trakt_export import api_get, is_new, load_state, resolve_cutoff, run, save_state, watched_rows, watchlist_rows
 
 
 class RowTests(unittest.TestCase):
@@ -81,6 +82,40 @@ class ApiTests(unittest.TestCase):
             return contextlib.nullcontext(resp)
         os.environ.setdefault("TRAKT_CLIENT_ID", "id")
         self.assertEqual(api_get("/sync/history/movies", "tok", opener=opener), [{"a": 1}, {"a": 2}])
+
+
+class RunTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.state = os.path.join(self.dir.name, "state.json")
+        self.out = os.path.join(self.dir.name, "out.csv")
+        self.movie = {"title": "A, \"B\"\nC", "year": 2025, "ids": {"trakt": 1, "imdb": "tt1"}}
+
+    def test_writes_csv_and_state(self):
+        items = [{"listed_at": "2025-03-01T10:00:00.000Z", "notes": "x, \"y\"\nz", "movie": self.movie}]
+        n = run("watchlist", "2024-04-04", lambda p, params=None: items, self.state, self.out)
+        self.assertEqual(n, 1)
+        with open(self.out, newline="") as f:
+            rows = list(csv.reader(f))
+        self.assertEqual(rows[0], ["imdbID", "Title", "Year", "Review", "ListedAt"])
+        self.assertEqual(rows[1][1], "A, \"B\"\nC")
+        self.assertEqual(rows[1][3], "x, \"y\"\nz")
+        self.assertEqual(load_state(self.state), {"watchlist": "2025-03-01T10:00:00.000Z"})
+
+    def test_fetch_failure_leaves_no_files(self):
+        def boom(p, params=None):
+            raise SystemExit(1)
+        with self.assertRaises(SystemExit):
+            run("watched", "2024-12-08", boom, self.state, self.out)
+        self.assertFalse(os.path.exists(self.out))
+        self.assertFalse(os.path.exists(self.state))
+
+    def test_nothing_new_touches_nothing(self):
+        save_state(self.state, {"watchlist": "2025-03-01T10:00:00.000Z"})
+        items = [{"listed_at": "2025-03-01T10:00:00.000Z", "notes": None, "movie": self.movie}]
+        self.assertEqual(run("watchlist", None, lambda p, params=None: items, self.state, self.out), 0)
+        self.assertFalse(os.path.exists(self.out))
 
 
 if __name__ == "__main__":

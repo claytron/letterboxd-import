@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Export new Trakt movie watches or watchlist adds to Letterboxd import CSVs."""
 
+import argparse
+import csv
 import json
 import os
 import sys
@@ -8,7 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 
 API = "https://api.trakt.tv"
 AUTHORIZE = "https://auth.trakt.tv/oauth/authorize"
@@ -131,3 +133,51 @@ def get_token(path=".trakt_token.json"):
     save_state(path, token)
     os.chmod(path, 0o600)  # holds login credentials
     return token["access_token"]
+
+
+MODES = {
+    "watched": ("letterboxd_import.csv", "watched_at", ["imdbID", "Title", "Year", "WatchedDate", "Rating10", "Review"]),
+    "watchlist": ("letterboxd_watchlist.csv", "listed_at", ["imdbID", "Title", "Year", "Review", "ListedAt"]),
+}
+
+
+def run(mode, since, fetch, state_path, out_path):
+    """Export items newer than the cutoff to out_path; advance the saved state only after the CSV is written."""
+    _, ts_field, header = MODES[mode]
+    state = load_state(state_path)
+    cutoff, inclusive = resolve_cutoff(mode, since, state)
+    if mode == "watched":
+        start_at = cutoff.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        items = fetch("/sync/history/movies", {"start_at": start_at})
+    else:
+        items = fetch("/sync/watchlist/movies/added")
+    items = [i for i in items if is_new(i[ts_field], cutoff, inclusive)]
+    if not items:
+        print(f"No new {mode} items")
+        return 0
+    if mode == "watched":
+        rows = watched_rows(items, fetch("/sync/ratings/movies"), fetch("/users/me/comments/movies/all"))
+    else:
+        rows = watchlist_rows(items)
+    with open(out_path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(header)
+        writer.writerows(rows)
+    state[mode] = max(items, key=lambda i: parse_ts(i[ts_field]))[ts_field]
+    save_state(state_path, state)
+    print(f"{out_path} created ({len(rows)} rows)")
+    return len(rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--since", help="ISO date or datetime (inclusive); overrides the saved sync point")
+    parser.add_argument("-w", action="store_true", help="export the watchlist instead of watched movies")
+    args = parser.parse_args()
+    mode = "watchlist" if args.w else "watched"
+    token = get_token()
+    run(mode, args.since, lambda path, params=None: api_get(path, token, params), ".trakt_state.json", MODES[mode][0])
+
+
+if __name__ == "__main__":
+    main()
