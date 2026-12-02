@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 API = "https://api.trakt.tv"
 AUTHORIZE = "https://auth.trakt.tv/oauth/authorize"
 REDIRECT = "urn:ietf:wg:oauth:2.0:oob"
+USER_AGENT = "letterboxd-import/1.0"
 SPEC = "docs/superpowers/specs/2026-12-02-trakt-api-export-design.md"
 
 
@@ -93,6 +94,7 @@ def request(req, opener=urllib.request.urlopen):
 def api_get(path, token, params=None, opener=urllib.request.urlopen):
     headers = {
         "Content-Type": "application/json",
+        "User-Agent": USER_AGENT,
         "trakt-api-version": "2",
         "trakt-api-key": os.environ["TRAKT_CLIENT_ID"],
         "Authorization": f"Bearer {token}",
@@ -109,7 +111,7 @@ def api_get(path, token, params=None, opener=urllib.request.urlopen):
 
 def post_token(data):
     req = urllib.request.Request(f"{API}/oauth/token", data=json.dumps(data).encode(),
-                                 headers={"Content-Type": "application/json"})
+                                 headers={"Content-Type": "application/json", "User-Agent": USER_AGENT})
     return request(req)[0]
 
 
@@ -156,7 +158,10 @@ def run(mode, since, fetch, state_path, out_path):
         print(f"No new {mode} items")
         return 0
     if mode == "watched":
-        rows = watched_rows(items, fetch("/sync/ratings/movies"), fetch("/users/me/comments/movies/all"))
+        # Reviews from before the cutoff were already imported; don't repost them on a rewatch.
+        comments = [c for c in fetch("/users/me/comments/all/movies")
+                    if is_new(c["comment"]["created_at"], cutoff, inclusive)]
+        rows = watched_rows(items, fetch("/sync/ratings/movies"), comments)
     else:
         rows = watchlist_rows(items)
     with open(out_path, "w", newline="") as f:

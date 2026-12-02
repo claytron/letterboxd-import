@@ -78,6 +78,7 @@ class ApiTests(unittest.TestCase):
         def opener(req):
             page = int(urllib.parse.parse_qs(urllib.parse.urlparse(req.full_url).query)["page"][0])
             resp = io.BytesIO(json.dumps(pages[page]).encode())
+            self.assertTrue(req.get_header("User-agent"))
             resp.headers = {"X-Pagination-Page-Count": "2"}
             return contextlib.nullcontext(resp)
         os.environ.setdefault("TRAKT_CLIENT_ID", "id")
@@ -110,6 +111,27 @@ class RunTests(unittest.TestCase):
             run("watched", "2024-12-08", boom, self.state, self.out)
         self.assertFalse(os.path.exists(self.out))
         self.assertFalse(os.path.exists(self.state))
+
+    def watched_fetch(self, comments):
+        def fetch(path, params=None):
+            return {
+                "/sync/history/movies": [{"watched_at": "2025-01-02T20:00:00.000Z", "movie": self.movie}],
+                "/sync/ratings/movies": [{"rating": 8, "movie": self.movie}],
+                "/users/me/comments/all/movies": comments,
+            }[path]
+        return fetch
+
+    def test_watched_uses_comments_endpoint(self):
+        comments = [{"comment": {"comment": "great", "created_at": "2025-01-03T00:00:00.000Z"}, "movie": self.movie}]
+        run("watched", "2024-12-08", self.watched_fetch(comments), self.state, self.out)
+        with open(self.out, newline="") as f:
+            self.assertEqual(list(csv.reader(f))[1][4:], ["8", "great"])
+
+    def test_watched_skips_reviews_older_than_cutoff(self):
+        comments = [{"comment": {"comment": "old", "created_at": "2023-01-01T00:00:00.000Z"}, "movie": self.movie}]
+        run("watched", "2024-12-08", self.watched_fetch(comments), self.state, self.out)
+        with open(self.out, newline="") as f:
+            self.assertEqual(list(csv.reader(f))[1][5], "")
 
     def test_nothing_new_touches_nothing(self):
         save_state(self.state, {"watchlist": "2025-03-01T10:00:00.000Z"})

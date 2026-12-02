@@ -232,7 +232,7 @@ git commit -m "feat: Trakt API client with paste-code OAuth"
 - Consumes: everything above.
 - Produces:
   - `run(mode: str, since: str | None, fetch, state_path: str, out_path: str) -> int` — `fetch(path, params=None) -> list`; returns rows written.
-    - `watched`: `fetch("/sync/history/movies", {"start_at": cutoff ISO in UTC})`, `fetch("/sync/ratings/movies")`, `fetch("/users/me/comments/movies/all")`; keep history items where `is_new(watched_at, ...)`.
+    - `watched`: `fetch("/sync/history/movies", {"start_at": cutoff ISO in UTC})`, `fetch("/sync/ratings/movies")`, `fetch("/users/me/comments/all/movies")`; keep history items where `is_new(watched_at, ...)`.
     - `watchlist`: `fetch("/sync/watchlist/movies/added")`; keep where `is_new(listed_at, ...)`.
     - Nothing new: print `No new <mode> items`, return 0, touch no files.
     - Else write header + rows with `csv.writer` (`newline=""`), then `save_state` with the max timestamp, print `<out_path> created (<n> rows)`.

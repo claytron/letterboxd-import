@@ -73,7 +73,7 @@ Paginate with `page`/`limit` until `X-Pagination-Page-Count`.
 | --- | --- | --- |
 | Watches | `GET /sync/history/movies?start_at=<cutoff>` | server side, plus client-side exclusive check |
 | Ratings | `GET /sync/ratings/movies` | none, joined by Trakt ID |
-| Reviews | `GET /users/me/comments/movies/all` | none, joined by Trakt ID |
+| Reviews | `GET /users/me/comments/all/movies` | none, joined by Trakt ID |
 | Watchlist | `GET /sync/watchlist/movies/added` | client side on `listed_at` |
 
 Endpoint paths are from memory; the docs site couldn't be fetched (JS-rendered).
