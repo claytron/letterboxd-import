@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Export new Trakt movie watches or watchlist adds to Letterboxd import CSVs."""
 
+import json
+import os
+import sys
 from datetime import datetime
 
 
@@ -28,3 +31,29 @@ def watched_rows(history, ratings, comments, tz=None):
 
 def watchlist_rows(items):
     return [movie_cols(i["movie"]) + [i.get("notes") or "", i["listed_at"]] for i in items]
+
+
+def load_state(path):
+    if not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        return json.load(f)
+
+
+def save_state(path, state):
+    with open(path, "w") as f:
+        json.dump(state, f, indent=2)
+
+
+def resolve_cutoff(mode, since, state):
+    """Return (cutoff, inclusive): --since is inclusive, the saved item is exclusive."""
+    if since:
+        return datetime.fromisoformat(since).astimezone(), True  # naive -> local time
+    if mode in state:
+        return parse_ts(state[mode]), False
+    sys.exit(f"No saved sync point for {mode}; pass --since DATE")
+
+
+def is_new(ts, cutoff, inclusive):
+    t = parse_ts(ts)
+    return t >= cutoff if inclusive else t > cutoff
