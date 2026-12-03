@@ -34,7 +34,7 @@ It remembers where the last run stopped, so future syncs need no date and produc
 ### Setup (one time)
 
 1. Create an API app at <https://trakt.tv/oauth/applications> with redirect URI `urn:ietf:wg:oauth:2.0:oob`.
-2. Export `TRAKT_CLIENT_ID` and `TRAKT_CLIENT_SECRET`.
+2. Export `TRAKT_CLIENT_ID` (PKCE public client, no secret).
 
 ### Auth
 

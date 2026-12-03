@@ -1,4 +1,6 @@
+import base64
 import contextlib
+import hashlib
 import csv
 import io
 import json
@@ -8,7 +10,7 @@ import unittest
 import urllib.parse
 from datetime import timedelta, timezone
 
-from trakt_export import api_get, is_new, load_state, resolve_cutoff, run, save_state, watched_rows, watchlist_rows
+from trakt_export import api_get, authorize_url, pkce_pair, is_new, load_state, resolve_cutoff, run, save_state, watched_rows, watchlist_rows
 
 
 class RowTests(unittest.TestCase):
@@ -72,6 +74,18 @@ class CutoffTests(unittest.TestCase):
 
 
 class ApiTests(unittest.TestCase):
+    def test_pkce_pair(self):
+        verifier, challenge = pkce_pair()
+        self.assertTrue(43 <= len(verifier) <= 128)
+        digest = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        self.assertEqual(challenge, digest)
+
+    def test_authorize_url_sends_s256_challenge(self):
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(authorize_url("cid", "chal")).query)
+        self.assertEqual(q["code_challenge"], ["chal"])
+        self.assertEqual(q["code_challenge_method"], ["S256"])
+        self.assertEqual(q["client_id"], ["cid"])
+
     def test_api_get_paginates(self):
         pages = {1: [{"a": 1}], 2: [{"a": 2}]}
 

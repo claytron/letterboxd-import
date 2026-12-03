@@ -2,9 +2,12 @@
 """Export new Trakt movie watches or watchlist adds to Letterboxd import CSVs."""
 
 import argparse
+import base64
 import csv
+import hashlib
 import json
 import os
+import secrets
 import sys
 import time
 import urllib.error
@@ -72,10 +75,23 @@ def is_new(ts, cutoff, inclusive):
 
 
 def client():
-    cid, secret = os.environ.get("TRAKT_CLIENT_ID"), os.environ.get("TRAKT_CLIENT_SECRET")
-    if not cid or not secret:
-        sys.exit(f"Set TRAKT_CLIENT_ID and TRAKT_CLIENT_SECRET; see {SPEC}")
-    return cid, secret
+    cid = os.environ.get("TRAKT_CLIENT_ID")
+    if not cid:
+        sys.exit(f"Set TRAKT_CLIENT_ID; see {SPEC}")
+    return cid
+
+
+def pkce_pair():
+    """Return (code_verifier, S256 code_challenge) for a public OAuth client."""
+    verifier = secrets.token_urlsafe(64)
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return verifier, base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
+def authorize_url(cid, challenge):
+    query = urllib.parse.urlencode({"response_type": "code", "client_id": cid, "redirect_uri": REDIRECT,
+                                    "code_challenge": challenge, "code_challenge_method": "S256"})
+    return f"{AUTHORIZE}?{query}"
 
 
 def request(req, opener=urllib.request.urlopen):
@@ -116,8 +132,8 @@ def post_token(data):
 
 
 def get_token(path=".trakt_token.json"):
-    cid, secret = client()
-    base = {"client_id": cid, "client_secret": secret, "redirect_uri": REDIRECT}
+    cid = client()
+    base = {"client_id": cid, "redirect_uri": REDIRECT}
     token = load_state(path)
     if token and time.time() < token["created_at"] + token["expires_in"]:
         return token["access_token"]
@@ -128,10 +144,10 @@ def get_token(path=".trakt_token.json"):
             print(f"Token refresh failed, logging in again: {e}", file=sys.stderr)
             token = None
     if not token:
-        query = urllib.parse.urlencode({"response_type": "code", "client_id": cid, "redirect_uri": REDIRECT})
-        print(f"Open this URL, approve, and paste the code:\n{AUTHORIZE}?{query}")
+        verifier, challenge = pkce_pair()
+        print(f"Open this URL, approve, and paste the code:\n{authorize_url(cid, challenge)}")
         code = input("Paste code: ").strip()
-        token = post_token({**base, "grant_type": "authorization_code", "code": code})
+        token = post_token({**base, "grant_type": "authorization_code", "code": code, "code_verifier": verifier})
     save_state(path, token)
     os.chmod(path, 0o600)  # holds login credentials
     return token["access_token"]
