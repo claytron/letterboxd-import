@@ -34,7 +34,7 @@ It remembers where the last run stopped, so future syncs need no date and produc
 ### Setup (one time)
 
 1. Create an API app at <https://trakt.tv/oauth/applications> with redirect URI `http://localhost:8765/callback`.
-2. Export `TRAKT_CLIENT_ID` (PKCE public client, no secret).
+2. Set `TRAKT_CLIENT_ID` (PKCE public client, no secret) in `.env` or the environment; the environment wins.
 
 ### Auth
 

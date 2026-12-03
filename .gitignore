@@ -1,3 +1,4 @@
 *.csv*
 .trakt_token.json
 .trakt_state.json
+.env

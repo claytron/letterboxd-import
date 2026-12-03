@@ -77,10 +77,23 @@ def is_new(ts, cutoff, inclusive):
     return t >= cutoff if inclusive else t > cutoff
 
 
+def load_dotenv(path=".env"):
+    """Set KEY=value lines from path into os.environ; real environment variables win."""
+    if not os.path.exists(path):
+        return
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.removeprefix("export ").split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
 def client():
     cid = os.environ.get("TRAKT_CLIENT_ID")
     if not cid:
-        sys.exit(f"Set TRAKT_CLIENT_ID; see {SPEC}")
+        sys.exit(f"Set TRAKT_CLIENT_ID in .env or the environment; see {SPEC}")
     return cid
 
 
@@ -237,6 +250,7 @@ def main():
     parser.add_argument("-w", action="store_true", help="export the watchlist instead of watched movies")
     args = parser.parse_args()
     mode = "watchlist" if args.w else "watched"
+    load_dotenv()
     token = get_token()
     run(mode, args.since, lambda path, params=None: api_get(path, token, params), ".trakt_state.json", MODES[mode][0])
 

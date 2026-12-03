@@ -7,10 +7,11 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 import urllib.parse
 from datetime import timedelta, timezone
 
-from trakt_export import api_get, authorize_url, parse_callback, pkce_pair, is_new, load_state, resolve_cutoff, run, save_state, watched_rows, watchlist_rows
+from trakt_export import api_get, load_dotenv, authorize_url, parse_callback, pkce_pair, is_new, load_state, resolve_cutoff, run, save_state, watched_rows, watchlist_rows
 
 
 class RowTests(unittest.TestCase):
@@ -47,6 +48,21 @@ class RowTests(unittest.TestCase):
         items = [{"listed_at": "2025-03-01T10:00:00.000Z", "notes": None, "movie": self.movie()}]
         self.assertEqual(watchlist_rows(items),
                          [["tt1", "Hot Frosty", 2024, "", "2025-03-01T10:00:00.000Z"]])
+
+
+class DotenvTests(unittest.TestCase):
+    def test_load_dotenv_sets_missing_vars_only(self):
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.dict(os.environ, {"KEEP": "shell"}, clear=True):
+            p = os.path.join(d, ".env")
+            with open(p, "w") as f:
+                f.write('# comment\n\nTRAKT_CLIENT_ID="abc123"\nexport OTHER=x\nKEEP=file\n')
+            load_dotenv(p)
+            self.assertEqual(os.environ["TRAKT_CLIENT_ID"], "abc123")
+            self.assertEqual(os.environ["OTHER"], "x")
+            self.assertEqual(os.environ["KEEP"], "shell")
+
+    def test_load_dotenv_missing_file_is_fine(self):
+        load_dotenv("/nonexistent/.env")
 
 
 class CutoffTests(unittest.TestCase):

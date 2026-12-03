@@ -3,11 +3,13 @@ Sync movies from [Trakt](https://trakt.tv/) to [Letterboxd](https://letterboxd.c
 ## Setup
 
 1. Create an API app at <https://trakt.tv/oauth/applications> with redirect URI `http://localhost:8765/callback`.
-2. Export its client ID (the app uses PKCE, so there is no secret):
+2. Put its client ID in a `.env` file (gitignored; the app uses PKCE, so there is no secret):
 
    ```sh
-   export TRAKT_CLIENT_ID=...
+   echo 'TRAKT_CLIENT_ID=...' > .env
    ```
+
+   An exported `TRAKT_CLIENT_ID` overrides the file.
 
 The first run opens a Trakt login page in your browser; approve it and the script picks up the login automatically.
 The token is saved in `.trakt_token.json` and refreshed automatically.
