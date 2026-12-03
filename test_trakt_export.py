@@ -10,7 +10,7 @@ import unittest
 import urllib.parse
 from datetime import timedelta, timezone
 
-from trakt_export import api_get, authorize_url, pkce_pair, is_new, load_state, resolve_cutoff, run, save_state, watched_rows, watchlist_rows
+from trakt_export import api_get, authorize_url, parse_callback, pkce_pair, is_new, load_state, resolve_cutoff, run, save_state, watched_rows, watchlist_rows
 
 
 class RowTests(unittest.TestCase):
@@ -81,10 +81,23 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(challenge, digest)
 
     def test_authorize_url_sends_s256_challenge(self):
-        q = urllib.parse.parse_qs(urllib.parse.urlparse(authorize_url("cid", "chal")).query)
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(authorize_url("cid", "chal", "st")).query)
         self.assertEqual(q["code_challenge"], ["chal"])
         self.assertEqual(q["code_challenge_method"], ["S256"])
         self.assertEqual(q["client_id"], ["cid"])
+        self.assertEqual(q["state"], ["st"])
+        self.assertEqual(q["redirect_uri"], ["http://localhost:8765/callback"])
+
+    def test_parse_callback_returns_code(self):
+        self.assertEqual(parse_callback("/callback?code=abc&state=st", "st"), "abc")
+
+    def test_parse_callback_rejects_wrong_state(self):
+        with self.assertRaises(SystemExit):
+            parse_callback("/callback?code=abc&state=evil", "st")
+
+    def test_parse_callback_reports_denied_login(self):
+        with self.assertRaises(SystemExit):
+            parse_callback("/callback?error=access_denied&state=st", "st")
 
     def test_api_get_paginates(self):
         pages = {1: [{"a": 1}], 2: [{"a": 2}]}

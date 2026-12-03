@@ -24,23 +24,23 @@ It remembers where the last run stopped, so future syncs need no date and produc
 
 ## Approaches (auth)
 
-1. **Paste code (chosen):** print the authorize URL, user approves and pastes the code shown, script exchanges it.
+1. Paste code: originally chosen, but Trakt rejects the `urn:ietf:wg:oauth:2.0:oob` redirect URI.
    Smallest, no server.
-2. Local callback server: no pasting, but twice the code and a fixed port, for a login done every few months.
+2. **Local callback server (chosen):** script opens the browser and catches the code on `http://localhost:8765/callback`, checking a random `state`.
 3. Device code flow: doesn't use the given authorize URL and unverified on the new auth host.
 
 ## Design
 
 ### Setup (one time)
 
-1. Create an API app at <https://trakt.tv/oauth/applications> with redirect URI `urn:ietf:wg:oauth:2.0:oob`.
+1. Create an API app at <https://trakt.tv/oauth/applications> with redirect URI `http://localhost:8765/callback`.
 2. Export `TRAKT_CLIENT_ID` (PKCE public client, no secret).
 
 ### Auth
 
-- No token: print `https://auth.trakt.tv/oauth/authorize?response_type=code&client_id=…&redirect_uri=urn:ietf:wg:oauth:2.0:oob`, read the pasted code from stdin, `POST https://api.trakt.tv/oauth/token` with `grant_type=authorization_code`.
+- No token: open the authorize URL with a PKCE S256 `code_challenge` and random `state`, catch the redirect on `localhost:8765`, `POST https://api.trakt.tv/oauth/token` with `grant_type=authorization_code` and `code_verifier`.
 - Token saved to `.trakt_token.json`.
-- Expired token: refresh via the same endpoint with `grant_type=refresh_token`; if that fails, fall back to the paste flow.
+- Expired token: refresh via the same endpoint with `grant_type=refresh_token`; if that fails, fall back to the browser login.
 
 ### CLI
 

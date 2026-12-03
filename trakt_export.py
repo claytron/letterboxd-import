@@ -5,6 +5,7 @@ import argparse
 import base64
 import csv
 import hashlib
+import http.server
 import json
 import os
 import secrets
@@ -13,11 +14,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
 from datetime import datetime, timezone
 
 API = "https://api.trakt.tv"
 AUTHORIZE = "https://auth.trakt.tv/oauth/authorize"
-REDIRECT = "urn:ietf:wg:oauth:2.0:oob"
+CALLBACK_PORT = 8765
+REDIRECT = f"http://localhost:{CALLBACK_PORT}/callback"
 USER_AGENT = "letterboxd-import/1.0"
 SPEC = "docs/superpowers/specs/2026-12-02-trakt-api-export-design.md"
 
@@ -88,10 +91,45 @@ def pkce_pair():
     return verifier, base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
-def authorize_url(cid, challenge):
+def authorize_url(cid, challenge, state):
     query = urllib.parse.urlencode({"response_type": "code", "client_id": cid, "redirect_uri": REDIRECT,
-                                    "code_challenge": challenge, "code_challenge_method": "S256"})
+                                    "state": state, "code_challenge": challenge, "code_challenge_method": "S256"})
     return f"{AUTHORIZE}?{query}"
+
+
+def parse_callback(path, state):
+    """Return the auth code from the redirect path; exit on a forged (state mismatch) or denied login."""
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(path).query)
+    if q.get("state") != [state]:
+        sys.exit("Login callback state mismatch; run again")
+    if "code" not in q:
+        sys.exit(f"Login failed: {q.get('error', ['no code returned'])[0]}")
+    return q["code"][0]
+
+
+def wait_for_callback():
+    """Serve localhost until the browser hits /callback; return that request path."""
+    hit = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            if not self.path.startswith("/callback"):  # e.g. /favicon.ico
+                self.send_response(404)
+                self.end_headers()
+                return
+            hit["path"] = self.path
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"Trakt login received; you can close this tab.")
+
+        def log_message(self, *args):
+            pass
+
+    with http.server.HTTPServer(("127.0.0.1", CALLBACK_PORT), Handler) as server:
+        while "path" not in hit:
+            server.handle_request()
+    return hit["path"]
 
 
 def request(req, opener=urllib.request.urlopen):
@@ -145,8 +183,11 @@ def get_token(path=".trakt_token.json"):
             token = None
     if not token:
         verifier, challenge = pkce_pair()
-        print(f"Open this URL, approve, and paste the code:\n{authorize_url(cid, challenge)}")
-        code = input("Paste code: ").strip()
+        state = secrets.token_urlsafe(16)
+        url = authorize_url(cid, challenge, state)
+        print(f"Approve access in your browser (opening it now):\n{url}")
+        webbrowser.open(url)
+        code = parse_callback(wait_for_callback(), state)
         token = post_token({**base, "grant_type": "authorization_code", "code": code, "code_verifier": verifier})
     save_state(path, token)
     os.chmod(path, 0o600)  # holds login credentials
